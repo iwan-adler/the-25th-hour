@@ -1,0 +1,27 @@
+/* THE 25TH HOUR - page layout only. All game drawing happens on the canvas. */
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #05040c;
+  overflow: hidden;
+}
+
+.stage {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game {
+  width: min(100vw, calc(100vh * 2));
+  height: auto;
+  image-rendering: auto;
+  outline: none;
+  box-shadow: 0 0 60px rgba(120, 90, 200, 0.25);
+}
+
+noscript {
+  color: #e8dcc0;
+  font-family: Georgia, serif;
+}

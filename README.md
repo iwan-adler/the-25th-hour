@@ -2,52 +2,63 @@
 
 > Midnight is not coming. Something else is.
 
-A cinematic, surreal Christmas Eve mystery built in Unity. Walk through **Chronovale**, a town frozen at 11:59 PM, find the pocket watch, and decide what happens when the extra hour ends.
+A cinematic, surreal Christmas Eve mystery built in Unity. Walk through **Chronovale**, a snowy town frozen at 11:59 PM. Find the pocket watch, and decide what happens when the extra hour ends.
 
-**Status:** Early prototype (Stage 2 in progress). Not yet playable publicly.
+**Status:** Playable prototype. The walkable town, mouse camera, interaction, pocket watch and gift box work in the browser. Puzzles, the Hush and the endings are still in progress.
 
-## Documentation
+**Play it:** _link to be added after itch.io upload_
 
-- [GAME_DESIGN.md](GAME_DESIGN.md) — story, mechanics, endings.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — systems, folder layout, input, event flow.
-- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — milestones and test steps.
-- [ASSET_CREDITS.md](ASSET_CREDITS.md) — every asset, its source and licence.
-- [LICENSE](LICENSE) — project licence.
-
-## Requirements
-
-- Unity Editor **version: to be confirmed** (record it here after installation).
-- Unity module: **WebGL Build Support**.
-- Target: older laptops. Geometry and effects are kept light on purpose.
-
-## Setup
-
-1. Install Unity Hub and the Unity Editor version listed above.
-2. Clone this repository.
-3. In Unity Hub choose **Open** and select this folder (the one containing `Assets/`).
-4. Open `Assets/Scenes/Prototype.unity` (created in Stage 2 of the plan).
-5. Press Play.
-
-### Controls
+## Controls
 
 | Action | Key |
 |---|---|
-| Move | WASD / arrows |
+| Move | W A S D |
 | Jump | Space |
-| Look | Mouse |
-| Interact | E |
-| Freeze / unfreeze | F |
-| Shift reality | Q |
-| Release mouse | Esc |
+| Look around | Mouse (click the game first to lock the cursor) |
+| Interact / examine | E |
+| Release the cursor | Esc |
+
+Freeze, reality shift and Time Debt scripts exist in the project, but are not yet placed in the scene, so they are not active in the current build.
+
+## Requirements
+
+- Unity **6000.7.1f1** (Unity 6.7 LTS), with the **WebGL Build Support** module.
+- A modern desktop browser for the web build (Chrome, Edge or Firefox).
+
+## Run it in Unity
+
+1. Clone this repository.
+2. In Unity Hub, choose **Add project** and select the `The25thHour` folder inside this repository.
+3. Open `Assets/Scenes/SampleScene.unity`.
+4. Press **Play**.
+
+To rebuild the town blockout from scratch, use the menu **Tools → The 25th Hour → Build Chronovale Blockout**.
+
+## Build for the web
+
+1. In Unity, open **File → Build Profiles**.
+2. Select the **Web** profile and click **Build**.
+3. Choose an output folder inside `The25thHour/Build/` (this folder is ignored by Git).
+
+The output is a static site. Upload the folder contents to any web host, or to itch.io as an HTML game.
 
 ## Project structure
 
-See [ARCHITECTURE.md](ARCHITECTURE.md#2-folder-structure).
+- `The25thHour/` — the Unity project (`Assets/`, `ProjectSettings/`, `Packages/`).
+- `The25thHour/Assets/Scripts/` — gameplay scripts, grouped by system:
+  - `Player/` — movement and mouse look
+  - `Interaction/` — interactables and the interaction raycast
+  - `Mechanics/` — freeze
+  - `Core/` — Time Debt and reality switching
+  - `UI/` — the in-game HUD
+  - `Narrative/` — the pocket watch
+  - `Editor/` — the editor-only blockout generator
+- Design documents: [GAME_DESIGN.md](GAME_DESIGN.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [NARRATIVE.md](NARRATIVE.md), [PUZZLES.md](PUZZLES.md).
 
-## Credits
+## Credits and licence
 
-See [ASSET_CREDITS.md](ASSET_CREDITS.md).
+All art is built from Unity primitives. No third-party assets are used yet. See [ASSET_CREDITS.md](ASSET_CREDITS.md). Licensed under the [MIT License](LICENSE).
 
 ## Screenshots
 
-_To be added after the prototype runs._
+_To be added: the town at night, the pocket watch prompt, and the Time Debt HUD._

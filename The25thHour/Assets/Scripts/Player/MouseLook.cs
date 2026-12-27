@@ -18,16 +18,7 @@ namespace TwentyFifthHour
         [SerializeField] private LayerMask collisionMask = ~0;
 
         private float yaw;
-
-        // Starting angle. Negative values look up, so the clock tower sits in the upper part of the first view.
-        [SerializeField] private float startPitch = -12f;
-
-        private float pitch;
-
-        private void Awake()
-        {
-            pitch = startPitch;
-        }
+        private float pitch = 15f;
 
         // The cursor is NOT locked at startup. Browsers (WebGL) only allow locking after a click,
         // so the first click on the game locks it instead.

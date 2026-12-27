@@ -19,8 +19,8 @@ namespace TwentyFifthHour
 
         private float yaw;
 
-        // Starting angle. Negative values look up, so the clock tower sits in the upper part of the first view.
-        [SerializeField] private float startPitch = -12f;
+        // Starting angle in degrees. Positive values look down, negative values look up.
+        [SerializeField] private float startPitch = 15f;
 
         private float pitch;
 

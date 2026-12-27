@@ -57,6 +57,7 @@ namespace TwentyFifthHour.EditorTools
             GameObject player = BuildPlayer(rootTransform, hud);
             ConfigureMainCamera(player.transform);
             BuildShortLoop(rootTransform, hud, player);
+            BuildFallingSnow(rootTransform);
 
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             Selection.activeGameObject = player;
@@ -69,9 +70,9 @@ namespace TwentyFifthHour.EditorTools
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = 0.035f;
-            RenderSettings.fogColor = new Color(0.07f, 0.09f, 0.2f);
-            RenderSettings.ambientLight = new Color(0.14f, 0.16f, 0.28f);
+            RenderSettings.fogDensity = 0.03f;
+            RenderSettings.fogColor = new Color(0.1f, 0.09f, 0.22f);
+            RenderSettings.ambientLight = new Color(0.18f, 0.18f, 0.32f);
 
             Light sun = null;
             GameObject existingSun = GameObject.Find("Directional Light");
@@ -178,8 +179,8 @@ namespace TwentyFifthHour.EditorTools
             Light lampLight = lightObject.AddComponent<Light>();
             lampLight.type = LightType.Point;
             lampLight.color = LampColor;
-            lampLight.intensity = 2f;
-            lampLight.range = 9f;
+            lampLight.intensity = 3f;
+            lampLight.range = 12f;
             lampLight.shadows = LightShadows.None;
         }
 
@@ -252,7 +253,7 @@ namespace TwentyFifthHour.EditorTools
             }
 
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = new Color(0.05f, 0.07f, 0.16f);
+            mainCamera.backgroundColor = new Color(0.08f, 0.06f, 0.18f);
 
             MouseLook mouseLook = mainCamera.GetComponent<MouseLook>();
             if (mouseLook == null)
@@ -295,6 +296,34 @@ namespace TwentyFifthHour.EditorTools
             EndingTrigger ending = endingObject.AddComponent<EndingTrigger>();
             AssignReference(ending, "hud", hud);
             AssignReference(ending, "player", player.GetComponent<PlayerController>());
+        }
+
+        // Falling snow over the square. One particle system, kept small for the browser.
+        private static void BuildFallingSnow(Transform root)
+        {
+            GameObject snowObject = new GameObject("Falling Snow");
+            snowObject.transform.SetParent(root, false);
+            snowObject.transform.localPosition = new Vector3(0f, 14f, 8f);
+
+            ParticleSystem snow = snowObject.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = snow.main;
+            main.startLifetime = 9f;
+            main.startSpeed = 0.6f;
+            main.startSize = 0.08f;
+            main.startColor = new Color(0.9f, 0.93f, 1f, 0.8f);
+            main.maxParticles = 300;
+            main.gravityModifier = 0.05f;
+
+            ParticleSystem.EmissionModule emission = snow.emission;
+            emission.rateOverTime = 30f;
+
+            ParticleSystem.ShapeModule shape = snow.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(60f, 1f, 60f);
+
+            ParticleSystem.NoiseModule noise = snow.noise;
+            noise.enabled = true;
+            noise.strength = 0.3f;
         }
 
         // ---------- Helpers ----------

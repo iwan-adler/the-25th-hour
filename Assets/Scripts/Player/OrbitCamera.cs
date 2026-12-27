@@ -1,0 +1,80 @@
+using UnityEngine;
+
+namespace TwentyFifthHour
+{
+    // Attach to: Main Camera.
+    // Inspector: assign Target (the Player object). Other values can stay at defaults.
+    // Input: legacy Input Manager axes "Mouse X" and "Mouse Y". Esc releases the mouse.
+    public class OrbitCamera : MonoBehaviour
+    {
+        [SerializeField] private Transform target;
+        [SerializeField] private float distance = 4f;
+        [SerializeField] private float focusHeight = 1.6f;
+        [SerializeField] private float mouseSensitivity = 2f;
+        [SerializeField] private float minPitch = -30f;
+        [SerializeField] private float maxPitch = 60f;
+
+        [Tooltip("Layers the camera should not pass through. Leave as Everything for the prototype.")]
+        [SerializeField] private LayerMask collisionMask = ~0;
+
+        private float yaw;
+        private float pitch = 15f;
+
+        private void Start()
+        {
+            LockCursor();
+        }
+
+        private void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+
+            if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
+            {
+                LockCursor();
+            }
+        }
+
+        // LateUpdate runs after the player has moved, so the camera never lags behind.
+        private void LateUpdate()
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
+                pitch -= Input.GetAxis("Mouse Y") * mouseSensitivity;
+                pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+            }
+
+            Vector3 focusPoint = target.position + Vector3.up * focusHeight;
+            Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);
+            Vector3 desiredPosition = focusPoint - orbitRotation * Vector3.forward * distance;
+
+            // If a wall is between the focus point and the camera, move the camera in front of the wall.
+            if (Physics.Linecast(focusPoint, desiredPosition, out RaycastHit hit, collisionMask, QueryTriggerInteraction.Ignore))
+            {
+                if (!hit.transform.IsChildOf(target))
+                {
+                    desiredPosition = hit.point + hit.normal * 0.1f;
+                }
+            }
+
+            transform.position = desiredPosition;
+            transform.LookAt(focusPoint);
+        }
+
+        private void LockCursor()
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+    }
+}

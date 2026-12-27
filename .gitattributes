@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.cs diff=csharp
+*.unity binary
+*.prefab binary
+*.asset binary
+*.meta binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.mp3 binary
+*.fbx binary

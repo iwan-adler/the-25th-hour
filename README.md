@@ -6,7 +6,7 @@ A cinematic, surreal Christmas Eve mystery built in Unity. Walk through **Chrono
 
 **Status:** Playable prototype. The walkable town, mouse camera, interaction, pocket watch and gift box work in the browser. Puzzles, the Hush and the endings are still in progress.
 
-**Play it:** _link to be added after itch.io upload_
+**Play it:** https://iwan-adler.itch.io/the-25th-hour
 
 ## Controls
 

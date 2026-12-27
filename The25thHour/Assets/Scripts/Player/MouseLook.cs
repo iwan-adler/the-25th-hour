@@ -20,11 +20,8 @@ namespace TwentyFifthHour
         private float yaw;
         private float pitch = 15f;
 
-        private void Start()
-        {
-            LockCursor();
-        }
-
+        // The cursor is NOT locked at startup. Browsers (WebGL) only allow locking after a click,
+        // so the first click on the game locks it instead.
         private void Update()
         {
             if (Input.GetKeyDown(KeyCode.Escape))

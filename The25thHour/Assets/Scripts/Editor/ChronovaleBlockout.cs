@@ -55,6 +55,7 @@ namespace TwentyFifthHour.EditorTools
             BuildGiftBox(rootTransform, hud);
             GameObject player = BuildPlayer(rootTransform, hud);
             ConfigureMainCamera(player.transform);
+            BuildShortLoop(rootTransform, hud, player);
 
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             Selection.activeGameObject = player;
@@ -223,6 +224,7 @@ namespace TwentyFifthHour.EditorTools
         {
             // Capsule is 2 units tall with its pivot in the middle, so y = 1 puts its feet on the ground.
             GameObject player = Spawn(PrimitiveType.Capsule, "Player", root, new Vector3(0f, 1f, 0f), Vector3.one, PlayerColor);
+            player.tag = "Player";
 
             // CharacterController replaces the capsule collider, as the design requires.
             Object.DestroyImmediate(player.GetComponent<CapsuleCollider>());
@@ -257,6 +259,40 @@ namespace TwentyFifthHour.EditorTools
             }
 
             AssignReference(mouseLook, "target", player);
+        }
+
+        // ---------- Short loop: freeze the crate to open the gate, then reach the tower ----------
+
+        private static void BuildShortLoop(Transform root, GameHUD hud, GameObject player)
+        {
+            Transform loop = CreateGroup("Short Loop", root);
+
+            // The crate sits on the path. Freezing it (F) opens the gate.
+            GameObject crate = Spawn(PrimitiveType.Cube, "Chime Crate", loop, new Vector3(0f, 0.45f, 2.5f), new Vector3(0.9f, 0.9f, 0.9f), new Color(0.45f, 0.3f, 0.15f));
+            crate.AddComponent<Rigidbody>();
+            Freezable freezable = crate.AddComponent<Freezable>();
+
+            // The cyan shell is shown while the crate is frozen. It has no collider, so it does not change the crate's collision.
+            GameObject shell = Spawn(PrimitiveType.Cube, "Ice Shell", crate.transform, Vector3.zero, new Vector3(1.15f, 1.15f, 1.15f), IceColor);
+            Object.DestroyImmediate(shell.GetComponent<BoxCollider>());
+            AssignReference(freezable, "frozenIndicator", shell);
+
+            // The gate: a tall block across the path. It sinks when the crate is frozen.
+            GameObject gate = Spawn(PrimitiveType.Cube, "Gate", loop, new Vector3(0f, 1.6f, 8f), new Vector3(4.5f, 3.2f, 0.6f), TowerColor);
+            GateController gateController = gate.AddComponent<GateController>();
+            AssignReference(gateController, "requiredFreeze", freezable);
+            AssignReference(gateController, "hud", hud);
+
+            // The ending: an invisible trigger at the foot of the clock tower.
+            GameObject endingObject = new GameObject("Ending Trigger");
+            endingObject.transform.SetParent(loop, false);
+            endingObject.transform.localPosition = new Vector3(0f, 1.5f, 24f);
+            BoxCollider endingBox = endingObject.AddComponent<BoxCollider>();
+            endingBox.isTrigger = true;
+            endingBox.size = new Vector3(4f, 3f, 3f);
+            EndingTrigger ending = endingObject.AddComponent<EndingTrigger>();
+            AssignReference(ending, "hud", hud);
+            AssignReference(ending, "player", player.GetComponent<PlayerController>());
         }
 
         // ---------- Helpers ----------

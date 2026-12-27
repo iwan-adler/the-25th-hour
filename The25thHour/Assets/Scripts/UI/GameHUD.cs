@@ -29,6 +29,11 @@ namespace TwentyFifthHour
         private Image debtFillImage;
         private Coroutine subtitleRoutine;
 
+        private GameObject endingPanel;
+        private Image endingPanelImage;
+        private Text endingTitleText;
+        private Text endingBodyText;
+
         private void Awake()
         {
             BuildInterface();
@@ -81,6 +86,34 @@ namespace TwentyFifthHour
             }
 
             subtitleRoutine = StartCoroutine(ShowMessageRoutine(message, duration));
+        }
+
+        // Fades the screen to dark and shows an ending title and text. Stays until the game is closed.
+        public void ShowEnding(string title, string body)
+        {
+            if (endingPanel == null)
+            {
+                return;
+            }
+
+            endingPanel.SetActive(true);
+            endingTitleText.text = title;
+            endingBodyText.text = body;
+            StartCoroutine(FadeInEnding());
+        }
+
+        private IEnumerator FadeInEnding()
+        {
+            float alpha = 0f;
+            while (alpha < 0.92f)
+            {
+                alpha += Time.deltaTime * 0.4f;
+                endingPanelImage.color = new Color(0f, 0f, 0f, Mathf.Min(alpha, 0.92f));
+                yield return null;
+            }
+
+            endingTitleText.color = SoftText;
+            endingBodyText.color = MutedText;
         }
 
         private IEnumerator ShowMessageRoutine(string message, float duration)
@@ -166,6 +199,27 @@ namespace TwentyFifthHour
 
             promptText = CreateText("Prompt", canvasTransform, font, "", 26, TextAnchor.LowerCenter, MutedText,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(900f, 50f));
+
+            // Full-screen ending panel. It stays hidden until ShowEnding is called.
+            endingPanel = new GameObject("Ending Panel", typeof(RectTransform), typeof(Image));
+            endingPanel.transform.SetParent(canvasTransform, false);
+            RectTransform panelRect = endingPanel.GetComponent<RectTransform>();
+            panelRect.anchorMin = Vector2.zero;
+            panelRect.anchorMax = Vector2.one;
+            panelRect.offsetMin = Vector2.zero;
+            panelRect.offsetMax = Vector2.zero;
+            endingPanelImage = endingPanel.GetComponent<Image>();
+            endingPanelImage.color = new Color(0f, 0f, 0f, 0f);
+
+            endingTitleText = CreateText("Ending Title", endingPanel.transform, font, "", 56, TextAnchor.MiddleCenter,
+                new Color(SoftText.r, SoftText.g, SoftText.b, 0f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1400f, 120f));
+
+            endingBodyText = CreateText("Ending Body", endingPanel.transform, font, "", 28, TextAnchor.UpperCenter,
+                new Color(MutedText.r, MutedText.g, MutedText.b, 0f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -60f), new Vector2(1200f, 300f));
+
+            endingPanel.SetActive(false);
         }
 
         private static Text CreateText(string objectName, Transform parent, Font font, string content, int fontSize,

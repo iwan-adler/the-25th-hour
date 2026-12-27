@@ -4,14 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>THE 25TH HOUR</title>
-  <meta name="description" content="Midnight is not coming. Something else is. A small surreal Christmas Eve mystery." />
+  <meta name="description" content="Midnight is not coming. Something else is. A small surreal Christmas Eve mystery in 3D." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%277%27 fill=%27%23f2c46d%27/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <main class="stage">
-    <canvas id="game" width="1152" height="576" aria-label="THE 25TH HOUR game canvas"></canvas>
-    <noscript>This game needs JavaScript and a browser with HTML5 Canvas.</noscript>
+    <!-- 3D world (Three.js) -->
+    <canvas id="game" width="1152" height="576" aria-label="THE 25TH HOUR 3D world"></canvas>
+    <!-- 2D overlay: HUD, dialogue, title (transparent) -->
+    <canvas id="hud" width="1152" height="576" aria-hidden="true"></canvas>
+    <noscript>This game needs JavaScript and a browser with WebGL and HTML5 Canvas.</noscript>
   </main>
-  <script src="js/game.js"></script>
+  <script type="module" src="js/game3d.js"></script>
 </body>
 </html>

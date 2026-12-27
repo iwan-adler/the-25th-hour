@@ -38,7 +38,7 @@ At the altar, Elias asks what you will do with the twenty-fifth hour:
 
 ## Run it locally
 
-No install or build step. Either open `index.html` in a browser, or serve the folder:
+No build step. ES modules need a local server (opening the file directly will not work):
 
 ```bash
 cd the-25th-hour
@@ -51,7 +51,8 @@ python3 -m http.server 8080   # then open http://localhost:8080
 the-25th-hour/
 ├── index.html        Page and canvas
 ├── css/style.css     Page layout only
-├── js/game.js        All game logic and drawing (sections are numbered inside)
+├── js/game3d.js      All game logic and 3D drawing (sections are numbered inside)
+│   └── vendor/       Three.js module and its licence
 ├── tests/
 │   └── smoke-test.cjs  Headless browser test of the main puzzle chain
 ├── GAME_DESIGN.md    Story, systems and design notes
@@ -62,15 +63,17 @@ the-25th-hour/
 
 ## Technology
 
-- Plain HTML5, CSS and JavaScript (ES2020). No frameworks, no bundler, no packages.
-- Drawing: HTML5 Canvas 2D (gradients, shadows as glow, additive light).
+- 3D world: Three.js r160 (vendored in `js/vendor/`, MIT licence, no CDN).
+- HUD, dialogue and title: HTML5 Canvas 2D overlay.
 - Sound: generated at runtime with the Web Audio API.
+- No bundler, no build step.
 
 ## Test
 
 ```bash
 npm i playwright            # or use an existing Playwright install
-node tests/smoke-test.cjs   # set CHROME_PATH if Chromium is not found automatically
+# start the local server first (see above), then:
+node tests/smoke-test.cjs   # set GAME_URL and CHROME_PATH if needed
 ```
 
 The test loads the page, plays the main route, and checks each mechanic and ending.

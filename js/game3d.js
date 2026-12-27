@@ -19,6 +19,8 @@
  *  11. Rendering
  *  12. Input, main loop and start-up
  */
+import * as THREE from './vendor/three.module.js';
+
 (() => {
   'use strict';
 
@@ -77,7 +79,7 @@
   // 2. GAME STATE
   // ==========================================================
 
-  const canvas = document.getElementById('game');
+  const canvas = document.getElementById('hud');
   const ctx = canvas.getContext('2d');
   const W = COLS * TILE;
   const H = ROWS * TILE;
@@ -678,10 +680,12 @@
   }
 
   // ==========================================================
-  // 11. RENDERING
+  // 11. RENDERING (3D)
   // ==========================================================
-  // Everything is drawn with canvas gradients, shadows (glow) and additive
-  // light. No image files are used, so the page stays small and fast.
+  // The world is a real 3D scene (Three.js, vendored in js/vendor/).
+  // Each map tile becomes a few small meshes. A third-person camera follows
+  // the player. The HUD, dialogue and title are drawn as 2D text on the
+  // transparent overlay canvas (id "hud"), so they stay sharp.
 
   const PALETTE = {
     gold: '#f2c46d',
@@ -694,41 +698,20 @@
     snow: '#dfe9ff',
   };
 
-  // Lamp posts and braziers that light the streets (map coordinates).
+  // Lamp posts (map coordinates = world coordinates, one unit per tile).
   const LAMPS = [
     [1.5, 1.5], [4.5, 9.5], [1.5, 8.5], [4.5, 1.5],
     [9.5, 1.5], [12.5, 9.5], [15.5, 1.5], [17.5, 10.5],
     [20.5, 1.5], [20.5, 9.5], [16.5, 6.5], [11.5, 3.5],
   ];
-
-  // Fixed star field (seeded so it does not jump around).
-  const STARS = [];
-  (function buildStars() {
-    let seed = 1337;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    };
-    for (let i = 0; i < 160; i++) {
-      STARS.push({
-        x: rand() * W,
-        y: rand() * H,
-        r: 0.4 + rand() * 1.4,
-        phase: rand() * Math.PI * 2,
-      });
-    }
-  })();
+  // Only some lamps cast real light, to keep the laptop GPU happy.
+  const LIGHT_LAMPS = [[1.5, 1.5], [12.5, 9.5], [20.5, 1.5], [16.5, 6.5], [4.5, 9.5], [9.5, 1.5]];
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
   }
 
-  // A stable pseudo-random value (0 to 1) for each tile, so patterns do not flicker.
-  function tileNoise(c, r) {
-    const v = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
-    return v - Math.floor(v);
-  }
-
+  // Helpers for the 2D overlay (HUD text and glow).
   function glow(colour, blur) {
     ctx.shadowColor = colour;
     ctx.shadowBlur = blur;
@@ -739,434 +722,383 @@
     ctx.shadowBlur = 0;
   }
 
-  function drawSky(t) {
-    // Deep night gradient, shifting slowly toward violet in the remembered world.
-    const remembered = state.world === 'remembered';
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    if (remembered) {
-      sky.addColorStop(0, '#2a1446');
-      sky.addColorStop(0.55, '#6a2f5e');
-      sky.addColorStop(1, '#c2713f');
-    } else {
-      sky.addColorStop(0, '#05041a');
-      sky.addColorStop(0.5, '#1a1450');
-      sky.addColorStop(1, '#3b2470');
-    }
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
+  // ---- Renderer, scene, camera --------------------------------------
+  const glCanvas = document.getElementById('game');
+  const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(W, H, false);
 
-    // Aurora ribbons drifting across the sky.
-    for (let i = 0; i < 3; i++) {
-      const y = 60 + i * 70 + Math.sin(t * 0.3 + i) * 18;
-      const aurora = ctx.createLinearGradient(0, y - 40, 0, y + 40);
-      const colours = remembered
-        ? ['rgba(255,140,200,0)', 'rgba(255,170,120,0.22)', 'rgba(255,140,200,0)']
-        : ['rgba(90,255,220,0)', 'rgba(120,120,255,0.20)', 'rgba(200,90,255,0)'];
-      aurora.addColorStop(0, colours[0]);
-      aurora.addColorStop(0.5, colours[1]);
-      aurora.addColorStop(1, colours[2]);
-      ctx.fillStyle = aurora;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      for (let x = 0; x <= W; x += 32) {
-        ctx.lineTo(x, y + Math.sin(x * 0.01 + t * 0.6 + i * 1.7) * 18);
-      }
-      ctx.lineTo(W, y + 60);
-      for (let x = W; x >= 0; x -= 32) {
-        ctx.lineTo(x, y + 60 + Math.sin(x * 0.012 + t * 0.5 + i) * 14);
-      }
-      ctx.closePath();
-      ctx.fill();
-    }
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0a24);
+  scene.fog = new THREE.Fog(0x1a1450, 20, 52);
 
-    // Stars twinkle.
-    for (const s of STARS) {
-      const twinkle = 0.45 + 0.55 * Math.sin(t * 1.7 + s.phase);
-      ctx.fillStyle = `rgba(255,250,235,${0.35 + twinkle * 0.5})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  const camera = new THREE.PerspectiveCamera(56, W / H, 0.1, 150);
+  camera.position.set(12, 11.5, 21);
 
-    // Moon with a soft halo.
-    const moonX = W - 150;
-    const moonY = 120;
-    const halo = ctx.createRadialGradient(moonX, moonY, 20, moonX, moonY, 150);
-    halo.addColorStop(0, 'rgba(220,230,255,0.35)');
-    halo.addColorStop(1, 'rgba(220,230,255,0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(moonX - 150, moonY - 150, 300, 300);
-    ctx.fillStyle = remembered ? '#ffd8a8' : '#eef3ff';
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
-    ctx.fill();
+  scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x2a1838, 1.1));
+  const moonLight = new THREE.DirectionalLight(0xbfd4ff, 0.6);
+  moonLight.position.set(-8, 16, 6);
+  scene.add(moonLight);
+
+  for (const [lx, ly] of LIGHT_LAMPS) {
+    const lampLight = new THREE.PointLight(0xffb36b, 1.6, 8, 1.4);
+    lampLight.position.set(lx, 2.0, ly);
+    scene.add(lampLight);
   }
 
-  // A slow silhouette of a train drifting across the top of the sky.
-  function drawSkyTrain(t) {
-    const length = 260;
-    const x = ((t * 22) % (W + length + 200)) - length - 100;
-    const y = 36;
-    ctx.fillStyle = 'rgba(12,8,30,0.8)';
-    ctx.fillRect(x, y, length, 22);
-    ctx.fillRect(x + 20, y - 8, 60, 10);
-    for (let i = 0; i < 6; i++) {
-      glow(PALETTE.gold, 8);
-      ctx.fillStyle = '#ffd98a';
-      ctx.fillRect(x + 12 + i * 40, y + 6, 22, 9);
-      noGlow();
+  // ---- Shared materials and geometry (created once) -----------------
+  const MAT = {
+    floor: new THREE.MeshLambertMaterial({ color: 0x2d2c66 }),
+    floorAlt: new THREE.MeshLambertMaterial({ color: 0x292860 }),
+    snowTop: new THREE.MeshLambertMaterial({ color: 0xc9d6f5, emissive: 0x1a2040 }),
+    building: new THREE.MeshLambertMaterial({ color: 0x2c1f44 }),
+    roof: new THREE.MeshLambertMaterial({ color: 0x4b3568 }),
+    windowLit: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
+    windowDark: new THREE.MeshBasicMaterial({ color: 0x1a1230 }),
+    chasm: new THREE.MeshBasicMaterial({ color: 0x050820 }),
+    wood: new THREE.MeshLambertMaterial({ color: 0x8a5a33 }),
+    woodDark: new THREE.MeshLambertMaterial({ color: 0x4e2e18 }),
+    gold: new THREE.MeshBasicMaterial({ color: 0xf2c46d }),
+    goldDeep: new THREE.MeshLambertMaterial({ color: 0xb7842f, emissive: 0x3a2508 }),
+    goldLit: new THREE.MeshBasicMaterial({ color: 0xfff1b8 }),
+    goldGlow: new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.3, depthWrite: false }),
+    plateDim: new THREE.MeshLambertMaterial({ color: 0x3d4a8c, emissive: 0x111a44 }),
+    crystal: new THREE.MeshBasicMaterial({ color: 0x7fe7ff, transparent: true, opacity: 0.35, depthWrite: false }),
+    memory: new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.22, depthWrite: false }),
+    door: new THREE.MeshLambertMaterial({ color: 0x4a2c24 }),
+    sign: new THREE.MeshLambertMaterial({ color: 0x5e3f26 }),
+    paper: new THREE.MeshBasicMaterial({ color: 0xf7ecd0 }),
+    cloak: new THREE.MeshLambertMaterial({ color: 0x4a2d74, emissive: 0x140a24 }),
+    skin: new THREE.MeshLambertMaterial({ color: 0xf0cba4 }),
+    hair: new THREE.MeshLambertMaterial({ color: 0x16101f }),
+    coat: new THREE.MeshLambertMaterial({ color: 0xb1302a }),
+    scarf: new THREE.MeshLambertMaterial({ color: 0x2f8f4e }),
+    bow: new THREE.MeshBasicMaterial({ color: 0xe02b2b }),
+    lampPost: new THREE.MeshLambertMaterial({ color: 0x1b1530 }),
+    lampBulb: new THREE.MeshBasicMaterial({ color: 0xffe2a6 }),
+    brass: new THREE.MeshLambertMaterial({ color: 0xd8a64a, emissive: 0x3a2a08 }),
+    iceBob: new THREE.MeshBasicMaterial({ color: 0xc8f2ff }),
+    ghost: new THREE.MeshBasicMaterial({ color: 0x7fe7ff, transparent: true, opacity: 0.45, depthWrite: false }),
+    hush: new THREE.MeshBasicMaterial({ color: 0x0a0414, transparent: true, opacity: 0.8, depthWrite: false }),
+    hushEye: new THREE.MeshBasicMaterial({ color: 0xff7fb6 }),
+    moon: new THREE.MeshBasicMaterial({ color: 0xeef3ff }),
+  };
+
+  const GEO = {
+    box: new THREE.BoxGeometry(1, 1, 1),
+    cyl: new THREE.CylinderGeometry(1, 1, 1, 14),
+    plate: new THREE.CylinderGeometry(0.34, 0.34, 0.06, 20),
+    sphere: new THREE.SphereGeometry(1, 14, 10),
+    cone: new THREE.ConeGeometry(1, 1, 14),
+    torus: new THREE.TorusGeometry(1, 0.35, 8, 18),
+  };
+
+  const PLAYER_MATS = { coat: MAT.coat, scarf: MAT.scarf, skin: MAT.skin, hair: MAT.hair, bow: MAT.bow };
+  const GHOST_MATS = { coat: MAT.ghost, scarf: MAT.ghost, skin: MAT.ghost, hair: MAT.ghost, bow: MAT.ghost };
+
+  // Starry sky and moon, far away.
+  (function buildSky() {
+    const positions = [];
+    let seed = 4242;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let i = 0; i < 420; i++) {
+      const theta = rand() * Math.PI * 2;
+      const phi = 0.15 + rand() * 1.1;
+      const radius = 90;
+      positions.push(
+        Math.cos(theta) * Math.sin(phi) * radius,
+        Math.cos(phi) * radius,
+        Math.sin(theta) * Math.sin(phi) * radius
+      );
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff7e0, size: 0.7 })));
+    const moon = new THREE.Mesh(GEO.sphere, MAT.moon);
+    moon.scale.set(7, 7, 7);
+    moon.position.set(-30, 46, -60);
+    scene.add(moon);
+  })();
+
+  // ---- Mesh helpers ---------------------------------------------------
+  function addMesh(parent, geo, mat, x, y, z, sx, sy, sz) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz);
+    parent.add(m);
+    return m;
   }
 
-  function drawFloor(c, r, x, y, t) {
-    const base = (c + r) % 2 === 0 ? '#2e2c63' : '#2a2857';
-    ctx.fillStyle = base;
-    ctx.fillRect(x, y, TILE, TILE);
-    // Snow sheen
-    const n = tileNoise(c, r);
-    const m = tileNoise(r, c);
-    ctx.fillStyle = 'rgba(223,233,255,0.22)';
-    ctx.fillRect(x + 2, y + 2, TILE - 4, 3);
-    ctx.fillStyle = 'rgba(223,233,255,0.6)';
-    ctx.beginPath();
-    ctx.arc(x + n * (TILE - 8) + 4, y + m * (TILE - 8) + 4, 1.6, 0, Math.PI * 2);
-    ctx.fill();
-    // Faint paving lines
-    ctx.strokeStyle = 'rgba(160,170,255,0.07)';
-    ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+  function cellNoise(c, r) {
+    const v = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
+    return v - Math.floor(v);
   }
 
-  function drawLampLight(t) {
-    ctx.globalCompositeOperation = 'lighter';
-    for (const [lx, ly] of LAMPS) {
-      const flicker = 0.9 + 0.1 * Math.sin(t * 6 + lx * 3);
-      const x = lx * TILE;
-      const y = ly * TILE;
-      const g = ctx.createRadialGradient(x, y, 4, x, y, TILE * 3.2 * flicker);
-      g.addColorStop(0, 'rgba(255,190,110,0.42)');
-      g.addColorStop(0.5, 'rgba(255,150,90,0.12)');
-      g.addColorStop(1, 'rgba(255,150,90,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - TILE * 4, y - TILE * 4, TILE * 8, TILE * 8);
-    }
-    ctx.globalCompositeOperation = 'source-over';
+  function buildFigure(m) {
+    const g = new THREE.Group();
+    g.scale.set(1.35, 1.35, 1.35);
+    addMesh(g, GEO.cone, m.coat, 0, 0.5, 0, 0.5, 1.0, 0.5);             // cape
+    addMesh(g, GEO.torus, m.scarf, 0, 0.95, 0, 0.24, 0.24, 0.24).rotation.x = Math.PI / 2;
+    addMesh(g, GEO.sphere, m.skin, 0, 1.2, 0, 0.2, 0.22, 0.2);          // head
+    addMesh(g, GEO.sphere, m.hair, 0, 1.3, -0.03, 0.23, 0.18, 0.2);     // hair
+    addMesh(g, GEO.sphere, m.bow, -0.13, 1.45, 0.05, 0.08, 0.08, 0.08); // bow
+    addMesh(g, GEO.sphere, m.bow, 0.13, 1.45, 0.05, 0.08, 0.08, 0.08);
+    return g;
   }
 
-  function drawLamp(x, y, t) {
-    // Lamp post with a warm glowing bulb.
-    ctx.fillStyle = '#1b1530';
-    ctx.fillRect(x - 2, y - 14, 4, 26);
-    ctx.fillRect(x - 6, y + 10, 12, 4);
-    glow('#ffb35c', 18);
-    ctx.fillStyle = '#ffe2a6';
-    ctx.beginPath();
-    ctx.arc(x, y - 18 + Math.sin(t * 6 + x) * 0.6, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    noGlow();
+  function buildPendulum() {
+    const g = new THREE.Group();
+    addMesh(g, GEO.cyl, MAT.lampPost, 0, 0.7, 0, 0.05, 1.4, 0.05);
+    g.userData.bob = addMesh(g, GEO.sphere, MAT.brass, 0, 1.2, 0, 0.28, 0.28, 0.28);
+    return g;
   }
 
-  function drawTile(ch, c, r, t) {
-    const x = c * TILE;
-    const y = r * TILE;
-    const n = tileNoise(c, r);
+  function buildHush() {
+    const g = new THREE.Group();
+    addMesh(g, GEO.sphere, MAT.hush, 0, 0.7, 0, 0.7, 0.9, 0.7);
+    addMesh(g, GEO.sphere, MAT.hush, 0.25, 0.9, 0.1, 0.5, 0.6, 0.5);
+    addMesh(g, GEO.sphere, MAT.hush, -0.25, 0.5, -0.1, 0.45, 0.55, 0.45);
+    addMesh(g, GEO.sphere, MAT.hushEye, -0.18, 0.95, 0.5, 0.07, 0.07, 0.07);
+    addMesh(g, GEO.sphere, MAT.hushEye, 0.18, 0.95, 0.5, 0.07, 0.07, 0.07);
+    return g;
+  }
+
+  function buildLamp(x, y) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, y);
+    addMesh(g, GEO.box, MAT.lampPost, 0, 0.7, 0, 0.08, 1.4, 0.08);
+    addMesh(g, GEO.sphere, MAT.lampBulb, 0, 1.45, 0, 0.13, 0.13, 0.13);
+    return g;
+  }
+
+  // Builds the meshes for one map tile. The tile's group sits at the
+  // tile centre, so children are positioned around (0, y, 0).
+  function buildCell(group, ch, c, r, lit) {
+    const n = cellNoise(c, r);
+    const floorMat = (c + r) % 2 === 0 ? MAT.floor : MAT.floorAlt;
+    const floor = () => {
+      addMesh(group, GEO.box, floorMat, 0, -0.1, 0, 1, 0.2, 1);
+      addMesh(group, GEO.box, MAT.snowTop, 0, 0.012, 0, 0.98, 0.03, 0.98);
+    };
+    const chasmBed = () => addMesh(group, GEO.box, MAT.chasm, 0, -0.8, 0, 1, 0.1, 1);
 
     switch (ch) {
       case '#': {
-        // Facade with brick lines, lit windows and a roof cap.
-        ctx.fillStyle = '#2a1d40';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        for (let i = 0; i < 4; i++) ctx.fillRect(x, y + 6 + i * 11, TILE, 1);
-        ctx.fillStyle = '#4b3568';
-        ctx.fillRect(x, y, TILE, 6);
-        if (n > 0.3) {
-          glow('#ffb347', 14);
-          ctx.fillStyle = '#ffd27a';
-          ctx.fillRect(x + 10, y + 16 + (n > 0.7 ? 6 : 0), 10, 12);
-          ctx.fillRect(x + 28, y + 18, 9, 10);
-          noGlow();
-        } else {
-          ctx.fillStyle = '#1a1230';
-          ctx.fillRect(x + 10, y + 18, 10, 10);
+        addMesh(group, GEO.box, MAT.building, 0, 0.85, 0, 0.96, 1.7, 0.96);
+        addMesh(group, GEO.box, MAT.roof, 0, 1.72, 0, 1.0, 0.12, 1.0);
+        addMesh(group, GEO.box, MAT.snowTop, 0, 1.8, 0, 1.0, 0.04, 1.0);
+        for (const x of [-0.22, 0.22]) {
+          const windowLit = (n > 0.3) === (x < 0);
+          const mat = windowLit ? MAT.windowLit : MAT.windowDark;
+          addMesh(group, GEO.box, mat, x, 1.0, 0.49, 0.2, 0.3, 0.02);
+          addMesh(group, GEO.box, mat, x, 0.5, -0.49, 0.2, 0.3, 0.02);
         }
         return;
       }
-      case '~': {
-        // Chasm: a void with aurora shimmer and stars, like looking into the sky.
-        ctx.fillStyle = '#080a24';
-        ctx.fillRect(x, y, TILE, TILE);
-        const shimmer = ctx.createLinearGradient(x, y, x + TILE, y + TILE);
-        shimmer.addColorStop(0, 'rgba(90,255,220,0.0)');
-        shimmer.addColorStop(0.5, `rgba(120,140,255,${0.12 + 0.05 * Math.sin(t + n * 6)})`);
-        shimmer.addColorStop(1, 'rgba(200,90,255,0.0)');
-        ctx.fillStyle = shimmer;
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = `rgba(255,255,255,${0.2 + 0.3 * Math.sin(t * 2 + n * 9)})`;
-        ctx.fillRect(x + n * (TILE - 3), y + tileNoise(r, c) * (TILE - 3), 2, 2);
+      case '~':
+        chasmBed();
         return;
-      }
       case 'b': {
-        // Broken bridge: shattered planks and a flickering spark.
-        ctx.fillStyle = '#080a24';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#6b4226';
-        ctx.fillRect(x + 4, y + 14, TILE - 20, 8);
-        ctx.fillRect(x + TILE - 18, y + 30, 12, 6);
-        if (Math.sin(t * 9 + c) > 0.6) {
-          glow(PALETTE.gold, 10);
-          ctx.fillStyle = '#ffe9a8';
-          ctx.fillRect(x + TILE / 2, y + 22, 2, 2);
-          noGlow();
-        }
+        chasmBed();
+        addMesh(group, GEO.box, MAT.wood, -0.18, -0.02, 0.1, 0.55, 0.08, 0.7).rotation.z = 0.15;
+        addMesh(group, GEO.box, MAT.wood, 0.22, -0.2, -0.05, 0.4, 0.08, 0.5).rotation.z = -0.4;
         return;
       }
       case '=': {
-        // Repaired bridge with glowing lantern rails.
-        ctx.fillStyle = '#7a4a2a';
-        ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = '#4e2e18';
-        for (let i = 0; i < 4; i++) ctx.fillRect(x, y + i * 12 + 4, TILE, 2);
-        ctx.fillStyle = '#c9a24a';
-        ctx.fillRect(x, y + 1, TILE, 2);
-        ctx.fillRect(x, y + TILE - 3, TILE, 2);
+        chasmBed();
+        addMesh(group, GEO.box, MAT.wood, 0, -0.04, 0, 1, 0.1, 1);
+        for (let i = 0; i < 3; i++) {
+          addMesh(group, GEO.box, MAT.woodDark, -0.33 + i * 0.33, -0.985, 0, 0.03, 0.02, 0.9);
+        }
+        addMesh(group, GEO.box, MAT.woodDark, 0, 0.22, -0.46, 1, 0.3, 0.06);
+        addMesh(group, GEO.box, MAT.woodDark, 0, 0.22, 0.46, 1, 0.3, 0.06);
+        addMesh(group, GEO.sphere, MAT.lampBulb, -0.46, 0.45, -0.46, 0.09, 0.09, 0.09);
+        addMesh(group, GEO.sphere, MAT.lampBulb, 0.46, 0.45, 0.46, 0.09, 0.09, 0.09);
         return;
       }
       case 'X': {
-        if (state.world === 'present') {
-          // Frozen memory wall: cold crystal with a glow.
-          glow(PALETTE.cyan, 18);
-          ctx.fillStyle = 'rgba(127,231,255,0.32)';
-          ctx.fillRect(x + 4, y + 2, TILE - 8, TILE - 4);
-          noGlow();
-          ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-          ctx.beginPath();
-          ctx.moveTo(x + 10, y + 6);
-          ctx.lineTo(x + 22, y + 24);
-          ctx.lineTo(x + 14, y + 44);
-          ctx.stroke();
-        } else {
-          // Remembered wall: a gold shimmer you can step through.
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = `rgba(255,190,110,${0.12 + 0.05 * Math.sin(t * 2 + r)})`;
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.strokeStyle = PALETTE.gold;
-          ctx.setLineDash([6, 5]);
-          ctx.lineDashOffset = -t * 12;
-          ctx.strokeRect(x + 4, y + 4, TILE - 8, TILE - 8);
-          ctx.setLineDash([]);
-          ctx.lineDashOffset = 0;
-        }
+        floor();
+        const mat = state.world === 'present' ? MAT.crystal : MAT.memory;
+        addMesh(group, GEO.box, mat, 0, 0.9, 0, 0.96, 1.8, 0.96);
         return;
       }
       case 'p':
-      case 'q': {
-        const plate = plates.find((pl) => pl.c === c && pl.r === r);
-        const lit = plate && plate.lit;
-        const pulse = 0.5 + 0.5 * Math.sin(t * 3 + n * 4);
-        glow(lit ? PALETTE.gold : '#6f7fd0', lit ? 26 : 8 + pulse * 6);
-        ctx.fillStyle = lit ? '#fff1b8' : '#3d4a8c';
-        ctx.beginPath();
-        ctx.arc(x + TILE / 2, y + TILE / 2, lit ? 16 : 14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = lit ? PALETTE.gold : '#8fa0e6';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.lineWidth = 1;
-        noGlow();
+      case 'q':
+        floor();
+        addMesh(group, GEO.plate, lit ? MAT.goldLit : MAT.plateDim, 0, 0.04, 0);
         return;
-      }
-      case 'D': {
-        // Locked arched door with gold trim.
-        ctx.fillStyle = '#4a2c24';
-        ctx.fillRect(x + 4, y, TILE - 8, TILE);
-        ctx.fillStyle = PALETTE.goldDeep;
-        ctx.fillRect(x + 4, y, 3, TILE);
-        ctx.fillRect(x + TILE - 7, y, 3, TILE);
-        ctx.fillStyle = '#2b1812';
-        for (let i = 0; i < 4; i++) ctx.fillRect(x + 12 + i * 7, y + 6, 2, TILE - 12);
+      case 'D':
+        floor();
+        addMesh(group, GEO.box, MAT.door, 0, 0.9, 0, 0.8, 1.8, 0.16);
+        addMesh(group, GEO.box, MAT.gold, 0, 1.82, 0, 0.84, 0.06, 0.2);
         return;
-      }
-      case 'd': {
-        // Open door: light spills out.
-        glow(PALETTE.gold, 16);
-        ctx.strokeStyle = 'rgba(255,215,140,0.8)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(x + TILE / 2, y + TILE, 18, Math.PI, 0);
-        ctx.stroke();
-        ctx.lineWidth = 1;
-        noGlow();
+      case 'd':
+        floor();
+        addMesh(group, GEO.box, MAT.goldGlow, 0, 0.9, 0, 0.8, 1.8, 0.04);
         return;
-      }
-      case 'W': {
-        // Pocket watch: a glowing gold relic that pulses.
-        const pulse = 0.6 + 0.4 * Math.sin(t * 4);
-        glow(PALETTE.gold, 22 * pulse);
-        ctx.fillStyle = PALETTE.gold;
-        ctx.beginPath();
-        ctx.arc(x + TILE / 2, y + TILE / 2, 9, 0, Math.PI * 2);
-        ctx.fill();
-        noGlow();
-        ctx.fillStyle = '#fff8dd';
-        ctx.fillRect(x + TILE / 2 - 1, y + TILE / 2 - 4, 2, 6);
-        ctx.fillRect(x + TILE / 2 - 1, y + TILE / 2 - 1, 5, 2);
+      case 'W':
+        floor();
+        addMesh(group, GEO.sphere, MAT.gold, 0, 0.5, 0, 0.18, 0.18, 0.18);
+        addMesh(group, GEO.torus, MAT.gold, 0, 0.5, 0, 0.3, 0.3, 0.3).rotation.x = Math.PI / 2;
         return;
-      }
-      case 'S': {
-        ctx.fillStyle = '#5e3f26';
-        ctx.fillRect(x + 10, y + 12, 28, 20);
-        ctx.fillStyle = PALETTE.cream;
-        ctx.fillRect(x + 14, y + 18, 20, 2);
-        ctx.fillRect(x + 14, y + 24, 14, 2);
-        ctx.fillStyle = '#3b2a1c';
-        ctx.fillRect(x + 22, y + 32, 4, 10);
+      case 'S':
+        floor();
+        addMesh(group, GEO.box, MAT.sign, 0, 0.45, 0, 0.06, 0.9, 0.06);
+        addMesh(group, GEO.box, MAT.sign, 0, 0.85, 0, 0.6, 0.4, 0.06);
+        addMesh(group, GEO.box, MAT.paper, 0, 0.85, 0.035, 0.44, 0.06, 0.01);
         return;
-      }
-      case 'K': {
-        // Elias: a cloaked clockmaker with a faint gold glow beneath him.
-        glow(PALETTE.gold, 16);
-        ctx.fillStyle = '#3f2a5e';
-        ctx.beginPath();
-        ctx.moveTo(x + 12, y + 46);
-        ctx.lineTo(x + 24, y + 14);
-        ctx.lineTo(x + 36, y + 46);
-        ctx.closePath();
-        ctx.fill();
-        noGlow();
-        ctx.fillStyle = '#e9c7a0';
-        ctx.beginPath();
-        ctx.arc(x + TILE / 2, y + 16, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1c1426';
-        ctx.fillRect(x + TILE / 2 - 10, y + 6, 20, 5);
+      case 'K':
+        floor();
+        addMesh(group, GEO.cone, MAT.cloak, 0, 0.75, 0, 0.45, 1.5, 0.45);
+        addMesh(group, GEO.sphere, MAT.skin, 0, 1.6, 0, 0.18, 0.2, 0.18);
+        addMesh(group, GEO.box, MAT.hair, 0, 1.78, 0, 0.42, 0.08, 0.42);
+        addMesh(group, GEO.sphere, MAT.gold, 0.35, 0.3, 0.3, 0.12, 0.12, 0.12);
         return;
-      }
-      case 'T': {
-        // Altar under the clock: a gold plinth and a rising light.
-        glow(PALETTE.gold, 24);
-        ctx.fillStyle = PALETTE.gold;
-        ctx.beginPath();
-        ctx.arc(x + TILE / 2, y + TILE / 2, 16, 0, Math.PI * 2);
-        ctx.fill();
-        noGlow();
-        ctx.fillStyle = '#2b1f10';
-        ctx.fillRect(x + TILE / 2 - 1, y + TILE / 2 - 10, 2, 10);
-        ctx.fillRect(x + TILE / 2 - 1, y + TILE / 2 - 1, 8, 2);
+      case 'T':
+        floor();
+        addMesh(group, GEO.cyl, MAT.goldDeep, 0, 0.25, 0, 0.36, 0.5, 0.36);
+        addMesh(group, GEO.sphere, MAT.gold, 0, 0.6, 0, 0.2, 0.2, 0.2);
         return;
-      }
       default:
+        floor();
         return;
     }
   }
 
-  function drawFigure(x, y, colours, alpha, t) {
-    const px = x * TILE;
-    const py = y * TILE;
-    ctx.globalAlpha = alpha;
-    if (colours.glow) glow(colours.glow, 16);
-    // Hair (dark, long)
-    ctx.fillStyle = '#16101f';
-    ctx.beginPath();
-    ctx.ellipse(px, py - 10, 10, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Coat / cape with white fur trim
-    ctx.fillStyle = colours.coat;
-    ctx.beginPath();
-    ctx.moveTo(px - 13, py + 16);
-    ctx.lineTo(px - 9, py - 2);
-    ctx.lineTo(px + 9, py - 2);
-    ctx.lineTo(px + 13, py + 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = colours.trim;
-    ctx.fillRect(px - 13, py + 13, 26, 3);
-    // Face
-    ctx.fillStyle = colours.skin;
-    ctx.beginPath();
-    ctx.arc(px, py - 8, 6, 0, Math.PI * 2);
-    ctx.fill();
-    // Red bow
-    ctx.fillStyle = colours.bow;
-    ctx.beginPath();
-    ctx.arc(px - 7, py - 16, 3, 0, Math.PI * 2);
-    ctx.arc(px + 7, py - 16, 3, 0, Math.PI * 2);
-    ctx.fill();
-    noGlow();
-    // Gentle breathing bob
-    ctx.globalAlpha = 1;
+  // ---- Scene building ------------------------------------------------
+  // buildWorld() (section 2) creates a new grid array each time the game
+  // starts or restarts. We rebuild the 3D scene when that happens.
+  let sceneBuiltFor = null;
+  let worldGroup = null;
+  let actorGroup = null;
+  let tileGroups = [];
+  let playerMesh = null;
+  let ghostMesh = null;
+  let hazardMeshes = [];
+  let hushMesh = null;
+  let hushLight = null;
+
+  function rebuildCell(cell, ch, c, r, lit) {
+    const g = cell.group;
+    while (g.children.length) g.remove(g.children[0]);
+    g.rotation.y = 0;
+    buildCell(g, ch, c, r, lit);
   }
 
-  function drawPlayer(t) {
-    const bob = Math.sin(t * 3) * 0.6;
-    drawFigure(player.x, player.y + bob / TILE, {
-      coat: '#b1302a',
-      trim: '#f7f2ee',
-      skin: '#f0cba4',
-      bow: '#e02b2b',
-    }, 1, t);
-  }
+  function ensureSceneBuilt() {
+    if (sceneBuiltFor === grid) return;
+    sceneBuiltFor = grid;
 
-  function drawGhost(ghost, t) {
-    drawFigure(ghost.x, ghost.y, {
-      coat: 'rgba(127,231,255,0.5)',
-      trim: 'rgba(230,250,255,0.6)',
-      skin: 'rgba(200,245,255,0.6)',
-      bow: 'rgba(127,231,255,0.7)',
-      glow: PALETTE.cyan,
-    }, 0.55, t);
-  }
-
-  function drawHazard(h, t) {
-    const px = h.x * TILE;
-    const py = h.y * TILE;
-    ctx.strokeStyle = h.frozen ? '#bfefff' : '#7b6a4a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(px, py - TILE * 0.6);
-    ctx.lineTo(px, py);
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    if (h.frozen) glow(PALETTE.cyan, 18);
-    else glow(PALETTE.gold, 10);
-    ctx.fillStyle = h.frozen ? '#c8f2ff' : PALETTE.gold;
-    ctx.beginPath();
-    ctx.arc(px, py, 12, 0, Math.PI * 2);
-    ctx.fill();
-    noGlow();
-  }
-
-  function drawHush(t) {
-    if (hush.alpha < 0.02) return;
-    const px = hush.x * TILE;
-    const py = hush.y * TILE;
-    // Layered smoke: three slightly offset dark shapes with a violet glow.
-    glow('#b06bff', 30);
-    for (let layer = 0; layer < 3; layer++) {
-      ctx.globalAlpha = hush.alpha * (0.45 - layer * 0.1);
-      ctx.fillStyle = '#080312';
-      ctx.beginPath();
-      for (let i = 0; i <= 28; i++) {
-        const a = (i / 28) * Math.PI * 2;
-        const radius = 24 + layer * 8 + Math.sin(a * 3 + hush.wobble + layer) * 4;
-        const x = px + Math.cos(a) * radius;
-        const y = py + Math.sin(a) * radius * 1.3 + layer * 4;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+    if (worldGroup) scene.remove(worldGroup);
+    worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+    tileGroups = [];
+    for (let r = 0; r < ROWS; r++) {
+      tileGroups.push([]);
+      for (let c = 0; c < COLS; c++) {
+        const g = new THREE.Group();
+        g.position.set(c + 0.5, 0, r + 0.5);
+        worldGroup.add(g);
+        tileGroups[r].push({ group: g, sig: '' });
       }
-      ctx.closePath();
-      ctx.fill();
     }
-    noGlow();
-    ctx.globalAlpha = hush.alpha;
-    ctx.fillStyle = PALETTE.rose;
-    glow(PALETTE.rose, 12);
-    ctx.beginPath();
-    ctx.arc(px - 7, py - 6, 2.5, 0, Math.PI * 2);
-    ctx.arc(px + 7, py - 6, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    noGlow();
-    ctx.globalAlpha = 1;
+    for (const [lx, ly] of LAMPS) worldGroup.add(buildLamp(lx, ly));
+
+    if (actorGroup) scene.remove(actorGroup);
+    actorGroup = new THREE.Group();
+    scene.add(actorGroup);
+    playerMesh = buildFigure(PLAYER_MATS);
+    actorGroup.add(playerMesh);
+    ghostMesh = buildFigure(GHOST_MATS);
+    ghostMesh.visible = false;
+    actorGroup.add(ghostMesh);
+    hazardMeshes = hazards.map(() => buildPendulum());
+    hazardMeshes.forEach((m) => actorGroup.add(m));
+    hushMesh = buildHush();
+    hushMesh.visible = false;
+    actorGroup.add(hushMesh);
+    hushLight = new THREE.PointLight(0xb06bff, 0, 7, 1.4);
+    actorGroup.add(hushLight);
+  }
+
+  // Only tiles whose look changed are rebuilt (cheap enough to run each frame).
+  function refreshTiles(t) {
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const ch = grid[r][c];
+        const cell = tileGroups[r][c];
+        let lit = false;
+        if (ch === 'p' || ch === 'q') {
+          const plate = plates.find((pl) => pl.c === c && pl.r === r);
+          lit = !!(plate && plate.lit);
+        }
+        const sig = ch + (ch === 'X' ? state.world : '') + (lit ? '1' : '0');
+        if (cell.sig !== sig) {
+          cell.sig = sig;
+          rebuildCell(cell, ch, c, r, lit);
+        }
+        if (ch === 'W') cell.group.rotation.y = t * 1.6;
+      }
+    }
+  }
+
+  function syncActors(t) {
+    playerMesh.position.set(player.x, 0, player.y);
+    const ghost = echoPosition();
+    ghostMesh.visible = !!ghost;
+    if (ghost) ghostMesh.position.set(ghost.x, 0, ghost.y);
+
+    hazards.forEach((h, i) => {
+      const m = hazardMeshes[i];
+      if (!m) return;
+      m.position.set(h.x, 0, h.y);
+      m.userData.bob.material = h.frozen ? MAT.iceBob : MAT.brass;
+    });
+
+    hushMesh.visible = hush.alpha > 0.02;
+    hushMesh.position.set(hush.x, Math.sin(t * 2) * 0.1, hush.y);
+    MAT.hush.opacity = 0.8 * hush.alpha;
+    hushLight.position.set(hush.x, 1.2, hush.y);
+    hushLight.intensity = 3 * hush.alpha;
+  }
+
+  const camGoal = new THREE.Vector3();
+  const camLook = new THREE.Vector3();
+  function updateCamera(dt) {
+    // Third-person camera: behind and above the player, kept inside the map.
+    camGoal.set(clamp(player.x, 7, 17), 6.6, player.y + 6.4);
+    camera.position.lerp(camGoal, 1 - Math.exp(-dt * 4));
+    camLook.set(player.x, 0.9, player.y - 0.4);
+    camera.lookAt(camLook);
+  }
+
+  let lastRenderT = 0;
+
+  function render(t) {
+    const dt = Math.min(0.05, Math.max(0, t - lastRenderT));
+    lastRenderT = t;
+
+    ensureSceneBuilt();
+    refreshTiles(t);
+    syncActors(t);
+    updateCamera(dt);
+    renderer.render(scene, camera);
+
+    // 2D overlay: HUD, dialogue, snow, vignette, title and endings.
+    ctx.clearRect(0, 0, W, H);
+    if (state.scene === 'title') {
+      drawTitle(t);
+      return;
+    }
+    drawSnow();
+    drawVignette();
+    drawHUD(t);
+    drawDialogue();
+    drawChoice();
+    if (state.scene === 'ending') drawEnding(t);
   }
 
   function drawSnow() {
@@ -1212,29 +1144,6 @@
     return lines.length;
   }
 
-  function drawWorld(t) {
-    drawSky(t);
-    drawSkyTrain(t);
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const ch = grid[r][c];
-        const x = c * TILE;
-        const y = r * TILE;
-        if (ch !== '#' && ch !== '~' && ch !== 'b') {
-          drawFloor(c, r, x, y, t);
-        }
-        drawTile(ch, c, r, t);
-      }
-    }
-    for (const [lx, ly] of LAMPS) drawLamp(lx * TILE, ly * TILE, t);
-    drawLampLight(t);
-    // Cool blue wash over the whole scene, warm gold in the remembered world.
-    ctx.fillStyle = state.world === 'remembered'
-      ? 'rgba(255,170,90,0.07)'
-      : 'rgba(40,40,140,0.10)';
-    ctx.fillRect(0, 0, W, H);
-  }
-
   function drawVignette() {
     const strength = state.debt / 100;
     const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
@@ -1250,7 +1159,6 @@
     }
   }
 
-  // A small gold pill with text, used throughout the HUD.
   function drawPill(x, y, w, h) {
     ctx.fillStyle = 'rgba(10,6,28,0.78)';
     ctx.fillRect(x, y, w, h);
@@ -1427,11 +1335,14 @@
   }
 
   function drawTitle(t) {
-    drawSky(t);
-    drawSkyTrain(t);
-    drawSnow();
-    ctx.fillStyle = 'rgba(5,4,18,0.45)';
+    // The 3D town stays visible behind a soft overlay.
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgba(5,4,18,0.55)');
+    g.addColorStop(0.6, 'rgba(20,12,60,0.7)');
+    g.addColorStop(1, 'rgba(5,4,18,0.9)');
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    drawSnow();
     ctx.textAlign = 'center';
     glow(PALETTE.gold, 26);
     ctx.fillStyle = PALETTE.gold;
@@ -1473,26 +1384,6 @@
     ctx.fillText('Press Enter to return to the beginning.', W / 2, H - 80);
     ctx.textAlign = 'left';
   }
-
-  function render(t) {
-    if (state.scene === 'title') {
-      drawTitle(t);
-      return;
-    }
-    drawWorld(t);
-    for (const h of hazards) drawHazard(h, t);
-    const ghost = echoPosition();
-    if (ghost) drawGhost(ghost, t);
-    drawPlayer(t);
-    drawHush(t);
-    drawSnow();
-    drawVignette();
-    drawHUD(t);
-    drawDialogue();
-    drawChoice();
-    if (state.scene === 'ending') drawEnding(t);
-  }
-
   // ==========================================================
   // 12. INPUT, MAIN LOOP AND START-UP
   // ==========================================================

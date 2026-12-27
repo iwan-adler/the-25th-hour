@@ -4,10 +4,10 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 (async () => {
-  const url = 'file://' + path.join(__dirname, '..', 'index.html');
+  const url = process.env.GAME_URL || 'http://localhost:8765/index.html';
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || undefined,
-    args: ['--no-sandbox'],
+    args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
   const page = await browser.newPage({ viewport: { width: 1152, height: 576 } });
   const errors = [];

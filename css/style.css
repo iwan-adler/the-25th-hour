@@ -1,4 +1,4 @@
-/* THE 25TH HOUR - page layout only. All game drawing happens on the canvas. */
+/* THE 25TH HOUR - page layout. The 3D world and the HUD overlay share one 2:1 frame. */
 html, body {
   margin: 0;
   height: 100%;
@@ -7,18 +7,26 @@ html, body {
 }
 
 .stage {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  width: min(100vw, calc(100vh * 2));
+  aspect-ratio: 2 / 1;
+  margin: auto;
+  top: 50%;
+  transform: translateY(-50%);
+  box-shadow: 0 0 60px rgba(120, 90, 200, 0.25);
 }
 
-#game {
-  width: min(100vw, calc(100vh * 2));
-  height: auto;
-  image-rendering: auto;
+#game,
+#hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   outline: none;
-  box-shadow: 0 0 60px rgba(120, 90, 200, 0.25);
+}
+
+#hud {
+  pointer-events: none;
 }
 
 noscript {

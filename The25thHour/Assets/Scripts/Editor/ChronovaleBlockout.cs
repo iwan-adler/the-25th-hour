@@ -16,6 +16,7 @@ namespace TwentyFifthHour.EditorTools
         private const string MaterialFolder = "Assets/Chronovale/Materials";
 
         private static readonly Color SnowColor = new Color(0.82f, 0.86f, 0.95f);
+        private static readonly Color IceColor = new Color(0.55f, 0.85f, 1f);
         private static readonly Color TowerColor = new Color(0.3f, 0.3f, 0.38f);
         private static readonly Color ClockFaceColor = new Color(0.9f, 0.9f, 0.82f);
         private static readonly Color HandColor = new Color(0.1f, 0.1f, 0.12f);
@@ -233,6 +234,7 @@ namespace TwentyFifthHour.EditorTools
             controller.radius = 0.4f;
 
             player.AddComponent<PlayerController>();
+            player.AddComponent<FreezeAbility>();
 
             PlayerInteraction interaction = player.AddComponent<PlayerInteraction>();
             AssignReference(interaction, "hud", hud);

@@ -29,9 +29,27 @@ namespace TwentyFifthHour
 
             Ray centreRay = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
 
-            if (Physics.Raycast(centreRay, out RaycastHit hit, freezeDistance, freezableLayers, QueryTriggerInteraction.Ignore))
+            // The camera sits behind the player, so the ray can hit the player's own body first. Skip that and use the nearest other hit.
+            RaycastHit[] hits = Physics.RaycastAll(centreRay, freezeDistance, freezableLayers, QueryTriggerInteraction.Ignore);
+            bool foundHit = false;
+            RaycastHit closestHit = default;
+            foreach (RaycastHit hit in hits)
             {
-                Freezable freezable = hit.collider.GetComponentInParent<Freezable>();
+                if (hit.collider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                if (!foundHit || hit.distance < closestHit.distance)
+                {
+                    closestHit = hit;
+                    foundHit = true;
+                }
+            }
+
+            if (foundHit)
+            {
+                Freezable freezable = closestHit.collider.GetComponentInParent<Freezable>();
                 if (freezable != null)
                 {
                     freezable.ToggleFreeze();

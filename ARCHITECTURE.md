@@ -9,7 +9,7 @@
 
 ## 2. Folder structure
 
-The Unity project root is this folder (the folder that contains `Assets/`).
+The Unity project lives in the `The25thHour/` subfolder (the folder that contains `Assets/`, `Packages/` and `ProjectSettings/`). The docs in this root folder are for the whole repo.
 
 ```
 CodingInChristmas/
@@ -41,15 +41,16 @@ Every script uses the namespace `TwentyFifthHour`. Class names match file names.
 | Script | Attach to | Responsibility |
 |---|---|---|
 | `PlayerController` | Player (object with CharacterController) | Walk, jump, gravity, turn toward movement |
-| `OrbitCamera` | Main Camera | Mouse-look orbit around the player; collision with walls |
-| `Interactor` | Main Camera (or Player) | Raycast from screen centre, shows prompt, handles E key |
-| `IInteractable` | (interface, no attachment) | Contract: `InteractionPrompt` and `Interact()` |
+| `MouseLook` | Main Camera | Mouse-look orbit around the player; collision with walls; Click to lock, Esc to unlock |
+| `PlayerInteraction` | Player | Raycast from screen centre, shows prompt, handles E key |
+| `Interactable` | Any object the player can examine | Prompt text, message text shown after E; `Interact()` can be overridden |
 | `Freezable` | Any object with a Rigidbody | Freeze (Rigidbody becomes kinematic) and show visual indicator |
 | `FreezeAbility` | Player | F key: toggles freeze on the nearest Freezable in front of the player |
 | `TimeDebtManager` | GameManager object | Holds Time Debt 0–100, computes stage, raises `DebtChanged` event |
 | `RealityManager` | GameManager object | Shift key: switches PresentWorld / RememberedWorld by enabling roots |
-| `HUDController` | Canvas | Shows prompt, subtitle messages, Time Debt and reality state |
-| `PocketWatchInteractable` | Pocket watch object | Implements `IInteractable`; steps through message lines |
+| `GameHUD` | GameManager | Builds its own Canvas: title, clock, Time Debt bar, prompt, subtitles |
+| `WatchInteractable` | Pocket watch object | Extends `Interactable`; shows "25:00. An hour that should not exist." |
+| `ChronovaleBlockout` (Editor) | Menu only | Builds the Chronovale town blockout into the open scene |
 
 ### Event flow
 

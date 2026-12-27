@@ -324,6 +324,27 @@ namespace TwentyFifthHour.EditorTools
             ParticleSystem.NoiseModule noise = snow.noise;
             noise.enabled = true;
             noise.strength = 0.3f;
+
+            // The default particle material is missing in this render setup, so the snow would show pink. Use a simple built-in material.
+            snowObject.GetComponent<ParticleSystemRenderer>().sharedMaterial = GetSnowMaterial();
+        }
+
+        private static Material GetSnowMaterial()
+        {
+            string path = MaterialFolder + "/Snow.mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null)
+            {
+                return material;
+            }
+
+            EnsureFolder("Assets", "Chronovale");
+            EnsureFolder("Assets/Chronovale", "Materials");
+
+            material = new Material(Shader.Find("Sprites/Default"));
+            material.color = Color.white;
+            AssetDatabase.CreateAsset(material, path);
+            return material;
         }
 
         // ---------- Helpers ----------
